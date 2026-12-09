@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Heba’s Time — Medical Study Tracker</title>
+<meta name="claude:search" content="A cheerful study-hours tracker for a medical student. Start a count-up or countdown timer, link it to a major or minor, subsection and topic, and review, edit or delete saved study sessions. Shows ranked pie charts, the peak study day and a downloadable PDF report. Similar to a Pomodoro or study planner app.">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<script>tailwind.config={theme:{extend:{fontFamily:{sans:['Nunito','system-ui','sans-serif']}}}};</script>
+<style type="text/tailwindcss">
+@layer components{
+ .card{@apply bg-white rounded-3xl border-2 border-pink-100 shadow-lg shadow-pink-200/40}
+ .btn{@apply px-4 py-2.5 rounded-2xl font-bold text-sm transition active:scale-95 inline-flex items-center gap-2 justify-center}
+ .btn-pink{@apply bg-gradient-to-r from-pink-500 to-rose-400 text-white shadow-md shadow-pink-300/50}
+ .btn-soft{@apply bg-pink-50 text-pink-700 hover:bg-pink-100}
+ .btn-sun{@apply bg-amber-100 text-amber-800 hover:bg-amber-200}
+ .btn-mint{@apply bg-emerald-100 text-emerald-800 hover:bg-emerald-200}
+ .btn-sky{@apply bg-sky-100 text-sky-800 hover:bg-sky-200}
+ .inp{@apply w-full px-3 py-2.5 rounded-2xl border-2 border-pink-100 bg-white font-semibold text-slate-700 focus:outline-none focus:border-pink-400}
+ .pill{@apply px-2.5 py-0.5 rounded-full text-[11px] font-extrabold}
+}
+:root{box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:linear-gradient(135deg,#FFE4EF 0%,#FFF4D6 36%,#DFF7EA 68%,#DDF1FF 100%) fixed;background-color:#FFF1F7;color:#1e293b;min-height:100vh;-webkit-tap-highlight-color:transparent}
+summary{list-style:none}summary::-webkit-details-marker{display:none}
+.tab{font-variant-numeric:tabular-nums}
+@keyframes bob{0%,100%{transform:scale(.985)}50%{transform:scale(1.015)}}
+.run{animation:bob 2.4s ease-in-out infinite}
+</style>
+</head>
+<body class="font-sans antialiased">
+<div id="toasts" class="fixed bottom-5 right-4 left-4 sm:left-auto sm:w-80 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+<div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 space-y-5">
+ <header class="card overflow-hidden">
+  <div class="h-2 bg-gradient-to-r from-pink-400 via-amber-300 via-emerald-300 to-sky-400"></div>
+  <div class="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+   <div>
+    <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-pink-600">Heba’s Time <span class="text-amber-400">★</span></h1>
+    <p id="quote" class="text-sm font-semibold text-slate-500"></p>
+   </div>
+   <div class="flex flex-wrap items-center gap-2">
+    <div class="px-4 py-2 rounded-2xl bg-amber-50 border-2 border-amber-200"><div class="text-[10px] uppercase font-extrabold text-amber-600">Grand total</div><div class="font-black text-slate-800 tab" data-tot="grand">0h 00m</div></div>
+    <button class="btn btn-pink" data-act="nav" data-id="study" id="navStudy">Study &amp; Timer</button>
+    <button class="btn btn-soft" data-act="nav" data-id="analytics" id="navAna">Analytics</button>
+    <button class="btn btn-sun" data-act="pdf">Download PDF</button>
+   </div>
+  </div>
+ </header>
+
+ <div id="studyView" class="space-y-5">
+  <section class="card p-4 sm:p-6 grid lg:grid-cols-12 gap-5">
+   <div class="lg:col-span-5 space-y-3">
+    <div class="p-4 rounded-3xl bg-pink-50 border-2 border-pink-100">
+     <div class="flex flex-wrap items-center gap-2 text-xs font-extrabold"><span id="aCat" class="pill bg-pink-200 text-pink-800">Major</span><span id="aSubj" class="text-slate-700"></span><span id="aSub" class="text-pink-600"></span></div>
+     <h2 id="aTopic" class="text-xl font-black text-slate-800 mt-1 truncate"></h2>
+     <div class="text-xs font-bold text-slate-500 mt-1">Topic total <b class="text-pink-600 tab" id="aTopicTime"></b> · Today <b class="text-emerald-600 tab" data-tot="today"></b></div>
+    </div>
+    <div class="flex p-1.5 rounded-2xl bg-amber-100/70 gap-1">
+     <button id="modeUp" data-act="mode" data-id="countup" class="btn flex-1">Count-up</button>
+     <button id="modeDown" data-act="mode" data-id="countdown" class="btn flex-1">Countdown</button>
+    </div>
+    <div class="p-3 rounded-2xl bg-sky-50 border-2 border-sky-100 space-y-2">
+     <div class="flex justify-between items-center"><span id="presetTitle" class="text-xs font-extrabold text-sky-800"></span><button data-act="custom" class="text-xs font-extrabold text-pink-600">+ Custom H:M</button></div>
+     <div class="flex flex-wrap gap-1.5">
+      <button class="btn btn-sky !py-1.5 text-xs" data-act="preset" data-h="0" data-m="25">25m</button><button class="btn btn-sky !py-1.5 text-xs" data-act="preset" data-h="0" data-m="45">45m</button><button class="btn btn-sky !py-1.5 text-xs" data-act="preset" data-h="1" data-m="0">1h</button><button class="btn btn-sky !py-1.5 text-xs" data-act="preset" data-h="1" data-m="30">1h 30m</button><button class="btn btn-sky !py-1.5 text-xs" data-act="preset" data-h="2" data-m="0">2h</button>
+     </div>
+    </div>
+   </div>
+   <div class="lg:col-span-7 rounded-3xl bg-gradient-to-b from-white to-pink-50 border-2 border-pink-100 p-5 flex flex-col items-center text-center">
+    <div class="flex items-center gap-2"><span id="dot" class="w-2.5 h-2.5 rounded-full bg-slate-300"></span><span id="status" class="text-xs font-extrabold uppercase tracking-widest text-slate-400"></span></div>
+    <div id="clock" class="my-3 px-6 py-4 rounded-3xl bg-white border-2 border-pink-100 shadow-sm"><div id="timerDisplay" class="text-5xl sm:text-7xl font-black tab text-slate-800 select-none">00:00:00</div><div class="text-xs font-semibold text-slate-400 mt-1">Every second is saved, even if you leave the page</div></div>
+    <div id="progWrap" class="hidden w-full max-w-md"><div class="flex justify-between text-[11px] font-extrabold text-slate-500 mb-1"><span id="progL"></span><span id="progR"></span></div><div class="h-3 bg-pink-100 rounded-full overflow-hidden"><div id="progBar" class="h-full rounded-full bg-gradient-to-r from-pink-400 via-amber-300 to-emerald-400 transition-all" style="width:0%"></div></div></div>
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+     <button id="startBtn" data-act="start" class="btn text-white min-w-[130px]"></button>
+     <button data-act="pause" class="btn btn-sun">Pause</button>
+     <button data-act="save" class="btn btn-sky">Save &amp; log session</button>
+     <button data-act="custom" class="btn btn-soft">Set time</button>
+     <button data-act="reset" class="btn bg-rose-100 text-rose-700 hover:bg-rose-200">Reset</button>
+    </div>
+    <p class="mt-3 text-[11px] font-semibold text-slate-400">Switching subjects or topics never resets your timer; the time moves to the new topic.</p>
+   </div>
+  </section>
+
+  <section id="dash" class="hidden card p-3 sm:p-4">
+   <div class="flex gap-3 items-stretch">
+    <div id="dashList" class="flex-1 min-w-0 rounded-2xl border-2 border-pink-100 divide-y-2 divide-pink-100 overflow-hidden bg-white"></div>
+    <div class="w-40 sm:w-52 shrink-0 rounded-2xl border-2 border-pink-100 p-3 text-center flex flex-col items-center bg-white">
+     <div class="text-sm font-extrabold text-slate-700">Total</div><div id="dashTotal" class="text-2xl sm:text-3xl font-black tab" style="color:#8E8CE8"></div>
+     <div class="text-sm font-extrabold text-slate-700 mt-1">Average / day</div><div id="dashAvg" class="text-2xl sm:text-3xl font-black tab" style="color:#8E8CE8"></div>
+     <div id="dashPie" class="mt-2 w-full max-w-[170px]"></div>
+    </div>
+   </div>
+  </section>
+
+  <section class="card p-4 sm:p-6 space-y-4">
+   <div class="inline-flex p-1.5 rounded-2xl bg-pink-50 border-2 border-pink-100 gap-1">
+    <button id="catMajors" data-act="cat" data-id="majors" class="btn">Majors <span class="pill bg-pink-100 text-pink-700 tab" data-tot="cat:majors"></span></button>
+    <button id="catMinors" data-act="cat" data-id="minors" class="btn">Minors <span class="pill bg-sky-100 text-sky-700 tab" data-tot="cat:minors"></span></button>
+   </div>
+   <div id="tabs" class="flex flex-wrap gap-2"></div>
+   <div id="detail"></div>
+  </section>
+ </div>
+
+ <div id="anaView" class="hidden space-y-5">
+  <div class="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+   <div><h2 class="text-xl font-black text-slate-800">Study analytics</h2><p class="text-xs font-semibold text-slate-500">Ranked from the most to the least studied</p></div>
+   <div class="flex flex-wrap gap-2"><button class="btn btn-soft" data-act="json">Export backup</button><label class="btn btn-soft cursor-pointer">Restore backup<input id="imp" type="file" accept=".json" class="hidden"></label><button class="btn btn-pink" data-act="pdf">Download PDF report</button></div>
+  </div>
+  <div id="stats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+  <div class="grid lg:grid-cols-2 gap-5">
+   <div class="card p-5"><h3 class="font-black text-lg">Majors &amp; minors</h3><div class="flex flex-col sm:flex-row items-center gap-4 mt-3"><div id="pie1" class="shrink-0"></div><div id="rank1" class="w-full space-y-2 max-h-72 overflow-y-auto"></div></div></div>
+   <div class="card p-5"><h3 class="font-black text-lg">Subsections</h3><div class="flex flex-col sm:flex-row items-center gap-4 mt-3"><div id="pie2" class="shrink-0"></div><div id="rank2" class="w-full space-y-2 max-h-72 overflow-y-auto"></div></div></div>
+  </div>
+  <div class="card p-5"><h3 class="font-black text-lg">Daily study log</h3><div id="daily" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mt-3"></div></div>
+ </div>
+</div>
+
+<!-- Modals -->
+<div id="mTime" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"><div class="card max-w-md w-full p-5 space-y-3">
+ <h3 id="mTimeTitle" class="text-lg font-black"></h3>
+ <div id="cuWrap" class="hidden flex p-1 rounded-2xl bg-amber-100/70 gap-1"><button id="cuGoal" data-act="cu" data-id="goal" class="btn flex-1 text-xs">Session goal</button><button id="cuOff" data-act="cu" data-id="offset" class="btn flex-1 text-xs">Start clock from…</button></div>
+ <div class="grid grid-cols-2 gap-3"><label class="text-xs font-extrabold text-slate-600">Hours<input id="cH" type="number" min="0" max="23" class="inp text-center text-xl"></label><label class="text-xs font-extrabold text-slate-600">Minutes<input id="cM" type="number" min="0" max="59" class="inp text-center text-xl"></label></div>
+ <div class="flex justify-end gap-2"><button class="btn btn-soft" data-act="close" data-id="mTime">Cancel</button><button class="btn btn-pink" data-act="applycustom">Apply</button></div></div></div>
+
+<div id="mReset" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"><div class="card max-w-md w-full p-5 space-y-3">
+ <h3 class="text-lg font-black">Reset the clock?</h3><p class="text-sm text-slate-600">The display goes back to 00:00:00. All time already recorded stays safe in your totals and saved sessions.</p>
+ <div class="flex justify-end gap-2"><button class="btn btn-soft" data-act="close" data-id="mReset">Keep timer</button><button class="btn bg-rose-500 text-white" data-act="confirmreset">Yes, reset</button></div></div></div>
+
+<div id="mLog" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"><div class="card max-w-md w-full p-5 space-y-3">
+ <h3 class="text-lg font-black">Log studied time</h3><p id="logLabel" class="text-xs font-extrabold text-pink-700 bg-pink-50 px-3 py-2 rounded-xl"></p>
+ <div class="grid grid-cols-2 gap-3"><label class="text-xs font-extrabold text-slate-600">Hours<input id="lH" type="number" min="0" max="24" value="0" class="inp text-center"></label><label class="text-xs font-extrabold text-slate-600">Minutes<input id="lM" type="number" min="0" max="59" value="30" class="inp text-center"></label></div>
+ <div class="flex justify-end gap-2"><button class="btn btn-soft" data-act="close" data-id="mLog">Cancel</button><button class="btn btn-mint" data-act="submitlog">Save time</button></div></div></div>
+
+<div id="mEdit" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"><div class="card max-w-md w-full p-5 space-y-3">
+ <h3 class="text-lg font-black">Edit saved session</h3>
+ <label class="block text-xs font-extrabold text-slate-600">Topic<select id="eTopic" class="inp"></select></label>
+ <label class="block text-xs font-extrabold text-slate-600">Date<input id="eDate" type="date" class="inp"></label>
+ <div class="grid grid-cols-2 gap-3"><label class="text-xs font-extrabold text-slate-600">Hours<input id="eH" type="number" min="0" max="24" class="inp text-center"></label><label class="text-xs font-extrabold text-slate-600">Minutes<input id="eM" type="number" min="0" max="59" class="inp text-center"></label></div>
+ <div class="flex justify-end gap-2"><button class="btn btn-soft" data-act="close" data-id="mEdit">Cancel</button><button class="btn btn-pink" data-act="applyedit">Save changes</button></div></div></div>
+
+<div id="mDel" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"><div class="card max-w-md w-full p-5 space-y-3">
+ <h3 class="text-lg font-black">Delete this session?</h3><p id="delLabel" class="text-sm text-slate-600"></p><p class="text-xs font-bold text-rose-600">Its time will also be removed from the topic, subsection, major/minor and daily totals.</p>
+ <div class="flex justify-end gap-2"><button class="btn btn-soft" data-act="close" data-id="mDel">Keep it</button><button class="btn bg-rose-500 text-white" data-act="confirmdel">Delete</button></div></div></div>
+
+<script>
+(function(){'use strict';
+const KEY='hebas_time_v4_state';
+const PAL=['#F43F5E','#EC4899','#F59E0B','#14B8A6','#38BDF8','#FB7185','#F97316','#34D399','#DB2777','#0EA5E9'];
+const QUOTES=['Every focused minute brings Dr. Heba closer to mastery! ✨','Small daily progress builds great doctors! 🌸','You’re doing wonderfully, keep shining! 🌟','Your future patients will thank you! 🩺','Bright mind, big goals. You’ve got this! 💖'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const pad=n=>String(n).padStart(2,'0');
+const uid=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const n=new Date();return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());};
+const hms=s=>{s=Math.max(0,Math.floor(s||0));return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60);};
+const hm=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h===0&&m===0&&s>0?s+'s':h+'h '+pad(m)+'m';};
+
+/* ---------- calm line icons ---------- */
+const IC={
+heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+wind:'<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+drop:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+pulse:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+brain:'<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/>',
+bone:'<path d="M17 10c.7-.7 1.69 0 2.5 0a2.5 2.5 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.5 2.5 0 1 0-5 0c0 .81.7 1.8 0 2.5l-7 7c-.7.7-1.69 0-2.5 0a2.5 2.5 0 0 0 0 5c.28 0 .5.22.5.5a2.5 2.5 0 1 0 5 0c0-.81-.7-1.8 0-2.5Z"/>',
+eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+ear:'<path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
+leaf:'<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+flower:'<circle cx="12" cy="12" r="3"/><path d="M12 16.5A4.5 4.5 0 1 1 7.5 12 4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 1 1 4.5 4.5 4.5 4.5 0 1 1-4.5 4.5"/>',
+scissors:'<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+micro:'<path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/>',
+zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+pill:'<path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7Z"/><path d="m8.5 8.5 7 7"/>',
+steth:'<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>'};
+const RULES=[[/ophth/,'eye'],[/\bent\b/,'ear'],[/neurosurg/,'zap'],[/neuro|psych/,'brain'],[/derm|plastic|breast/,'spark'],[/orthop|rheum/,'bone'],[/obstet|gyn|pregnan|labor|postpartum|maternal|reproduct|family planning/,'flower'],[/neonat|pediatr/,'leaf'],[/cardio|vascular/,'heart'],[/pulmo|respir/,'wind'],[/neph|uro|hemat/,'drop'],[/endocr/,'pulse'],[/infect/,'micro'],[/gastro|hepat|colorectal|pancrea|upper gi|biliary/,'pill'],[/onco/,'shield'],[/surg/,'scissors']];
+function iconKey(txt){txt=txt.toLowerCase();for(const [r,k] of RULES)if(r.test(txt))return k;return 'steth';}
+const svg=(k,c)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="${c||'w-5 h-5'}">${IC[k]}</svg>`;
+function chip(sub,subj,on){const c=sub.color||subj.color;const k=iconKey(subj.hasSubsections?sub.name:subj.name);return `<span class="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0" style="${on?'background:rgba(255,255,255,.28);color:#fff':`background:${c}22;color:${c}`}">${svg(k)}</span>`;}
+
+/* ---------- state ---------- */
+function sec(id,name,cat,color,subs){return{id,name,category:cat,color,hasSubsections:subs.length>1,activeSubId:id+'_0',subsections:subs.map((n,i)=>({id:id+'_'+i,name:n,color:PAL[(i+(cat==='majors'?0:2))%PAL.length],topics:[{id:id+'_'+i+'_t0',name:'General '+(n==='Core Topics'?name:n),seconds:0}]}))};}
+function defState(){return{subjects:[
+ sec('im','Internal Medicine','majors','#F43F5E',['Cardiology','Pulmonology','Nephrology','Endocrinology','Neurology','Rheumatology','Hematology','Gastroenterology & Hepatology','Infectious Diseases']),
+ sec('su','Surgery','majors','#EC4899',['Gastrointestinal Surgery','General Surgery','Trauma Surgery','Colorectal Surgery','Hepatobiliary Surgery','Pancreatic Surgery','Upper GI Surgery','Breast Surgery','Endocrine Surgery','Vascular Surgery','Cardiothoracic Surgery','Plastic Surgery']),
+ sec('og','Obstetrics and Gynecology','majors','#F59E0B',['General Obstetrics','Maternal-Fetal Medicine','High-Risk Pregnancy','Labor & Delivery','Postpartum Care','General Gynecology','Gynecologic Endocrinology','Reproductive Medicine & Infertility','Gynecologic Oncology','Urogynecology','Family Planning & Contraception']),
+ sec('pe','Pediatrics','majors','#14B8A6',['Neonatology','Cardiology','Respiratory','Nephrology','Neurology','Endocrinology','Hematology','Rheumatology','Gastroenterology & Hepatology','Infectious Diseases']),
+ sec('oph','Ophthalmology','minors','#38BDF8',['Core Topics']),sec('der','Dermatology','minors','#FB7185',['Core Topics']),sec('uro','Urology','minors','#2DD4BF',['Core Topics']),
+ sec('ort','Orthopedics','minors','#F97316',['Core Topics']),sec('ent','ENT','minors','#34D399',['Core Topics']),sec('nsu','Neurosurgery','minors','#F472B6',['Core Topics']),sec('psy','Psychiatry','minors','#0EA5E9',['Core Topics'])],
+ sessions:[],dailyLogs:{},ui:{view:'study',subj:'im',sub:'im_0',topic:'im_0_t0',open:{}},
+ timer:{isRunning:false,startEpochMs:null,acc:0,banked:0,mode:'countup',cdSec:3600,goalSec:0,curSess:null}};}
+function load(){const d=defState();try{const raw=localStorage.getItem(KEY);if(!raw)return d;const p=JSON.parse(raw);
+ d.subjects=d.subjects.map(ds=>{const ex=(p.subjects||[]).find(s=>s.id===ds.id);return ex&&Array.isArray(ex.subsections)&&ex.subsections.length?{...ds,activeSubId:ex.activeSubId||ds.activeSubId,subsections:ex.subsections}:ds;});
+ d.sessions=Array.isArray(p.sessions)?p.sessions:[];d.dailyLogs=p.dailyLogs||{};d.ui={...d.ui,...(p.ui||{}),open:{...(p.ui&&p.ui.open)}};d.timer={...d.timer,...(p.timer||{})};return d;}catch(e){return d;}}
+let S=load(),loop=null,cuMode='goal',logTopic=null,editId=null,delId=null,AC=null,nodes=[],armed=false,goalDone=false,lastSessN=-1;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+
+function toast(msg,tone){const c=$('toasts'),t=document.createElement('div');const col={emerald:'bg-emerald-500',pink:'bg-pink-500',amber:'bg-amber-500',rose:'bg-rose-500',sky:'bg-sky-500'}[tone]||'bg-slate-700';t.className='pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-sm font-bold text-white transition-all duration-300 opacity-0 '+col;t.textContent=msg;c.appendChild(t);requestAnimationFrame(()=>t.classList.remove('opacity-0'));setTimeout(()=>{t.classList.add('opacity-0');setTimeout(()=>t.remove(),300);},3200);}
+
+/* ---------- lookups & totals ---------- */
+function sel(){const subj=S.subjects.find(s=>s.id===S.ui.subj)||S.subjects[0];const sub=subj.subsections.find(x=>x.id===S.ui.sub)||subj.subsections[0];const topic=sub.topics.find(t=>t.id===S.ui.topic)||sub.topics[0];S.ui.subj=subj.id;S.ui.sub=sub.id;S.ui.topic=topic.id;return{subj,sub,topic};}
+const secSub=s=>s.topics.reduce((a,t)=>a+Math.max(0,t.seconds||0),0);
+const secSubj=s=>s.subsections.reduce((a,x)=>a+secSub(x),0);
+const catTot=c=>S.subjects.filter(s=>s.category===c).reduce((a,s)=>a+secSubj(s),0);
+const grand=()=>S.subjects.reduce((a,s)=>a+secSubj(s),0);
+const tkey=(subj,sub,t)=>(subj.hasSubsections?sub.name:subj.name)+': '+t.name;
+function findTopicOf(se){const subj=S.subjects.find(s=>s.id===se.subjectId);const sub=subj&&subj.subsections.find(x=>x.id===se.subId);const topic=sub&&sub.topics.find(t=>t.id===se.topicId);return{subj,sub,topic};}
+
+/* ---------- crediting time & sessions ---------- */
+function bump(o,k,d){o[k]=Math.max(0,(o[k]||0)+d);if(!o[k])delete o[k];}
+function daily(se,d){let l=S.dailyLogs[se.date];if(!l)l=S.dailyLogs[se.date]={totalSeconds:0,bySubject:{},byTopic:{}};l.totalSeconds=Math.max(0,l.totalSeconds+d);bump(l.bySubject,se.subjName,d);bump(l.byTopic,se.topicKey,d);if(l.totalSeconds<=0)delete S.dailyLogs[se.date];}
+function credit(sec,ref,manual){if(sec<=0)return;const {subj,sub,topic}=ref||sel();topic.seconds=(topic.seconds||0)+sec;const d=today();
+ let se=manual?null:S.sessions.find(x=>x.id===S.timer.curSess&&x.topicId===topic.id&&x.date===d);
+ if(!se){se={id:uid(),date:d,subjectId:subj.id,subId:sub.id,topicId:topic.id,seconds:0,subjName:subj.name,topicKey:tkey(subj,sub,topic),manual:!!manual,ts:Date.now()};S.sessions.push(se);if(!manual)S.timer.curSess=se.id;}
+ se.seconds+=sec;daily(se,sec);}
+function applySess(se,d){const {topic}=findTopicOf(se);if(topic)topic.seconds=Math.max(0,(topic.seconds||0)+d);daily(se,d);}
+function deleteSession(id){const i=S.sessions.findIndex(x=>x.id===id);if(i<0)return;const se=S.sessions[i];applySess(se,-se.seconds);S.sessions.splice(i,1);if(S.timer.curSess===id)S.timer.curSess=null;}
+function editSession(id,sec,date,topicId){const se=S.sessions.find(x=>x.id===id);if(!se)return;applySess(se,-se.seconds);const {subj,sub}=findTopicOf(se);const nt=sub.topics.find(t=>t.id===topicId)||sub.topics[0];se.topicId=nt.id;se.topicKey=tkey(subj,sub,nt);se.date=date;se.seconds=sec;applySess(se,sec);}
+
+/* ---------- timer engine ---------- */
+function elapsed(){const t=S.timer;if(!t.isRunning||!t.startEpochMs)return Math.floor(t.acc||0);return Math.floor((t.acc||0)+Math.max(0,Math.floor((Date.now()-t.startEpochMs)/1000)));}
+function bank(){const e=elapsed(),d=e-(S.timer.banked||0);if(d>0){credit(d);S.timer.banked=e;}save();}
+function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){}}
+function ring(at){[0,.5,1,1.6,2.1,2.6].forEach((o,i)=>{const osc=AC.createOscillator(),g=AC.createGain();osc.type='sine';osc.frequency.value=i%2?784:1047;g.gain.setValueAtTime(.0001,at+o);g.gain.exponentialRampToValueAtTime(.5,at+o+.04);g.gain.exponentialRampToValueAtTime(.0001,at+o+.38);osc.connect(g);g.connect(AC.destination);osc.start(at+o);osc.stop(at+o+.42);nodes.push(osc);});}
+function cancelAlarm(){nodes.forEach(n=>{try{n.stop();n.disconnect();}catch(e){}});nodes=[];armed=false;}
+function armAlarm(){cancelAlarm();const t=S.timer,e=elapsed();let rem=null;if(t.mode==='countdown')rem=t.cdSec-e;else if(t.goalSec>e)rem=t.goalSec-e;if(rem==null||rem<=0)return;unlockAudio();if(!AC)return;ring(AC.currentTime+rem);armed=true;}
+function alarmNow(){try{unlockAudio();if(AC)ring(AC.currentTime+.05);if(navigator.vibrate)navigator.vibrate([300,150,300]);}catch(e){}}
+function startLoop(){stopLoop();loop=setInterval(tick,1000);}
+function stopLoop(){if(loop){clearInterval(loop);loop=null;}}
+function start(){const t=S.timer;if(t.isRunning)return;unlockAudio();if(t.mode==='countdown'&&elapsed()>=t.cdSec){t.acc=0;t.banked=0;}
+ t.isRunning=true;t.startEpochMs=Date.now();goalDone=t.goalSec>0&&elapsed()>=t.goalSec;save();startLoop();armAlarm();renderTimer();toast(t.acc>0?'Resumed. Keep going! ▶':'Timer started. Every second is saved! ▶','emerald');}
+function pause(silent){const t=S.timer;if(!t.isRunning){if(!silent)toast('Timer is already paused','amber');return;}bank();const e=elapsed();t.isRunning=false;t.startEpochMs=null;t.acc=e;t.banked=e;save();stopLoop();cancelAlarm();renderTimer();if(!silent)toast('Paused at '+hms(e)+'. All time saved','amber');}
+function saveLog(){bank();const e=elapsed(),{topic}=sel(),t=S.timer;t.isRunning=false;t.startEpochMs=null;t.acc=0;t.banked=0;t.curSess=null;save();stopLoop();cancelAlarm();renderAll();toast(e>0?'Session of '+hms(e)+' logged to “'+topic.name+'” 💾':'Everything is already saved','sky');}
+function tick(){const t=S.timer;if(!t.isRunning)return;const e=elapsed();
+ if(t.mode==='countdown'&&e>=t.cdSec){t.acc=t.cdSec;t.isRunning=false;t.startEpochMs=null;bank();t.curSess=null;save();stopLoop();if(!armed)alarmNow();armed=false;renderAll();toast('Countdown complete! Great job! 🎉','emerald');return;}
+ if(t.mode==='countup'&&t.goalSec>0&&!goalDone&&e>=t.goalSec){goalDone=true;if(!armed)alarmNow();armed=false;toast('Goal reached! Wonderful focus! 🎉','emerald');}
+ bank();renderTimer();refreshLive();if(S.sessions.length!==lastSessN&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))renderDetail();}
+function setMode(m){const t=S.timer;if(t.mode===m)return;if(t.isRunning)pause(true);t.mode=m;cancelAlarm();save();renderTimer();}
+function preset(h,m){const sc=h*3600+m*60,t=S.timer;if(sc<=0)return;if(t.mode==='countdown'){if(t.isRunning)pause(true);t.cdSec=Math.max(60,sc);t.acc=0;t.banked=0;t.startEpochMs=null;toast('Countdown set to '+hm(sc),'pink');}else{t.goalSec=sc;toast('Goal set to '+hm(sc),'pink');if(t.isRunning)armAlarm();}save();renderTimer();}
+function setCu(m){cuMode=m;$('cuGoal').className='btn flex-1 text-xs '+(m==='goal'?'bg-white text-pink-600 shadow':'text-slate-600');$('cuOff').className='btn flex-1 text-xs '+(m==='offset'?'bg-white text-pink-600 shadow':'text-slate-600');}
+function openCustom(){const t=S.timer,cd=t.mode==='countdown';$('mTimeTitle').textContent=cd?'Countdown duration':'Count-up time';$('cuWrap').classList.toggle('hidden',cd);let ref;if(cd)ref=t.cdSec;else{setCu(cuMode);ref=cuMode==='goal'?(t.goalSec||3600):elapsed();}$('cH').value=Math.floor(ref/3600);$('cM').value=Math.floor(ref%3600/60);openM('mTime');}
+function applyCustom(){const h=Math.max(0,Math.min(23,parseInt($('cH').value||'0',10))),m=Math.max(0,Math.min(59,parseInt($('cM').value||'0',10))),sc=h*3600+m*60,t=S.timer;
+ if(t.mode==='countdown'){if(sc<=0){toast('Please set at least 1 minute','rose');return;}preset(h,m);}
+ else if(cuMode==='goal'){t.goalSec=sc;save();if(t.isRunning)armAlarm();renderTimer();toast(sc>0?'Goal set to '+hm(sc):'Goal cleared','pink');}
+ else{const was=t.isRunning;if(was)pause(true);t.acc=sc;t.banked=sc;t.startEpochMs=null;save();renderTimer();toast('Clock set to '+hms(sc),'pink');if(was)start();}
+ closeM('mTime');}
+function doReset(){bank();const t=S.timer;t.isRunning=false;t.startEpochMs=null;t.acc=0;t.banked=0;t.curSess=null;save();stopLoop();cancelAlarm();renderTimer();closeM('mReset');toast('Clock reset. Your saved totals are safe ✨','pink');}
+const openM=id=>$(id).classList.remove('hidden'),closeM=id=>$(id).classList.add('hidden');
+
+/* ---------- rendering ---------- */
+const PASTEL=['#8E8CE8','#B08EDB','#D39BCB','#F29BC8','#F29B9B','#F2A98B','#F5C58B','#F7E37A','#A8E08F','#8ED8C0','#8FC7E8','#A9B2F0'];
+const ABBR={im:'IM',og:'OBGYN',pe:'Peds'};
+const CHK='<svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+function dashItems(){const a=[];S.subjects.forEach(j=>j.subsections.forEach(x=>{const s=secSub(x);if(s>0)a.push({name:j.hasSubsections?x.name+(ABBR[j.id]?'-'+ABBR[j.id]:''):j.name,s});}));a.sort((p,q)=>q.s-p.s);a.forEach((x,i)=>{x.c=PASTEL[i%PASTEL.length];});return a;}
+function ring(it,tot){const r=58,c=2*Math.PI*r;let off=0;return `<svg viewBox="0 0 160 160" class="w-full">${it.map(x=>{const d=x.s/tot*c,g=it.length>1?Math.min(2.5,d*.4):0;const o=`<circle cx="80" cy="80" r="${r}" fill="none" stroke="${x.c}" stroke-width="40" stroke-dasharray="${d-g} ${c-d+g}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"/>`;off+=d;return o;}).join('')}</svg>`;}
+function renderDash(){const it=dashItems(),box=$('dash');if(!it.length){box.classList.add('hidden');return;}box.classList.remove('hidden');
+ const tot=it.reduce((a,x)=>a+x.s,0),days=Object.keys(S.dailyLogs).length||1;
+ $('dashList').innerHTML=it.slice(0,8).map(x=>`<div class="flex items-center gap-2 px-3 py-2"><span style="color:${x.c}">${CHK}</span><span class="px-2 py-0.5 rounded-lg font-extrabold text-sm truncate text-slate-800" style="background:${x.c}44">${esc(x.name)}</span><span class="ml-auto font-black tab text-sm sm:text-lg shrink-0" style="color:${x.c}">${hms(x.s)}</span></div>`).join('');
+ $('dashTotal').textContent=hms(tot);$('dashAvg').textContent=hms(tot/days);$('dashPie').innerHTML=ring(it,tot);}
+function renderTimer(){const t=S.timer,e=elapsed(),cd=t.mode==='countdown',pw=$('progWrap');
+ $('timerDisplay').textContent=hms(cd?Math.max(0,t.cdSec-e):e);
+ $('modeUp').className='btn flex-1 '+(!cd?'bg-white text-pink-600 shadow':'text-slate-600');$('modeDown').className='btn flex-1 '+(cd?'bg-white text-pink-600 shadow':'text-slate-600');
+ $('presetTitle').textContent=cd?'Countdown presets':'Count-up goal presets';
+ if(cd){const left=Math.max(0,t.cdSec-e),p=Math.round(left/t.cdSec*100);pw.classList.remove('hidden');$('progBar').style.width=p+'%';$('progL').textContent='Target: '+hm(t.cdSec);$('progR').textContent=p+'% left';}
+ else if(t.goalSec>0){const p=Math.min(100,Math.round(e/t.goalSec*100));pw.classList.remove('hidden');$('progBar').style.width=p+'%';$('progL').textContent='Goal: '+hm(t.goalSec);$('progR').textContent=p+'%';}
+ else pw.classList.add('hidden');
+ const sb=$('startBtn');
+ if(t.isRunning){$('dot').className='w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping';$('status').textContent=(cd?'Counting down':'Counting up')+' · saving every second';$('status').className='text-xs font-extrabold uppercase tracking-widest text-emerald-600';$('clock').classList.add('run','!border-emerald-300');sb.className='btn text-white min-w-[130px] bg-gradient-to-r from-pink-500 to-amber-400 shadow-md';sb.textContent='⚡ Running';}
+ else{$('dot').className='w-2.5 h-2.5 rounded-full bg-slate-300';$('status').textContent=e>0?'Paused at '+hms(e)+' (saved)':'Ready to focus';$('status').className='text-xs font-extrabold uppercase tracking-widest text-slate-400';$('clock').classList.remove('run','!border-emerald-300');sb.className='btn text-white min-w-[130px] bg-gradient-to-r from-emerald-400 to-teal-400 shadow-md shadow-emerald-300/50';sb.textContent=e>0?'▶ Resume':'▶ Start';}
+ const {subj,sub,topic}=sel();$('aCat').textContent=subj.category==='majors'?'Major':'Minor';$('aCat').className='pill '+(subj.category==='majors'?'bg-pink-200 text-pink-800':'bg-sky-200 text-sky-800');
+ $('aSubj').textContent=subj.name;$('aSub').textContent=subj.hasSubsections?'› '+sub.name:'';$('aTopic').textContent=topic.name;$('aTopicTime').textContent=hm(topic.seconds);renderDash();}
+function findSub(id){for(const s of S.subjects){const x=s.subsections.find(y=>y.id===id);if(x)return x;}}
+function findTopic(id){for(const s of S.subjects)for(const x of s.subsections){const t=x.topics.find(y=>y.id===id);if(t)return t;}}
+function liveVal(k){const [a,id]=k.split(':');
+ if(a==='grand')return hm(grand());if(a==='cat')return hm(catTot(id));if(a==='today'){const l=S.dailyLogs[today()];return hm(l?l.totalSeconds:0);}
+ if(a==='subj'){const s=S.subjects.find(x=>x.id===id);return s?hm(secSubj(s)):'';}if(a==='sub'){const s=findSub(id);return s?hm(secSub(s)):'';}
+ if(a==='topic'){const t=findTopic(id);return t?hm(t.seconds):'';}if(a==='sess'){const x=S.sessions.find(y=>y.id===id);return x?hm(x.seconds):'';}return '';}
+function refreshLive(){document.querySelectorAll('[data-tot]').forEach(el=>{el.textContent=liveVal(el.dataset.tot);});const {topic}=sel();$('aTopicTime').textContent=hm(topic.seconds);}
+function renderTabs(){const cat=sel().subj.category;$('catMajors').className='btn '+(cat==='majors'?'bg-white text-pink-600 shadow':'text-slate-600');$('catMinors').className='btn '+(cat==='minors'?'bg-white text-sky-600 shadow':'text-slate-600');
+ $('tabs').innerHTML=S.subjects.filter(s=>s.category===cat).map(s=>{const on=s.id===S.ui.subj;return `<button type="button" data-act="subj" data-id="${s.id}" class="btn border-2 ${on?'text-white shadow-lg':'bg-white text-slate-700'}" style="${on?`background:${s.color};border-color:${s.color}`:`border-color:${s.color}55`}"><span style="${on?'':'color:'+s.color}">${svg(iconKey(s.name),'w-4 h-4')}</span>${esc(s.name)}<span class="pill tab ${on?'bg-white/30':'bg-pink-50 text-slate-600'}" data-tot="subj:${s.id}">${hm(secSubj(s))}</span></button>`;}).join('');}
+function subCard(subj,s,on){const c=s.color;return `<button type="button" data-act="sub" data-id="${s.id}" class="text-left p-3 rounded-2xl border-2 transition active:scale-95 ${on?'text-white shadow-lg':'text-slate-700 hover:shadow-md'}" style="${on?`background:linear-gradient(135deg,${c},${c}cc);border-color:${c}`:`background:${c}14;border-color:${c}44`}">${chip(s,subj,on)}<div class="font-bold text-[13px] leading-snug mt-2">${esc(s.name)}</div><span class="pill mt-1.5 inline-block tab ${on?'bg-white/30':'bg-white'}" ${on?'':`style="color:${c}"`} data-tot="sub:${s.id}">${hm(secSub(s))}</span></button>`;}
+function renderDetail(){const {subj,sub,topic}=sel(),op=k=>S.ui.open[k]!==false;let subs='';
+ if(subj.hasSubsections)subs=`<details data-key="subs:${subj.id}" ${op('subs:'+subj.id)?'open':''} class="rounded-3xl bg-pink-50/60 border-2 border-pink-100 p-4 mb-4"><summary class="cursor-pointer flex flex-wrap items-center justify-between gap-2 font-extrabold text-sm text-slate-700"><span>${esc(subj.name)} subsections (${subj.subsections.length})</span><span class="pill bg-white text-pink-600 tab" data-tot="subj:${subj.id}">${hm(secSubj(subj))}</span></summary><form id="addSubForm" class="flex gap-2 mt-3"><input id="newSubInput" class="inp" placeholder="New subsection name…" required><button class="btn btn-soft shrink-0">+ Add</button></form><div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 mt-3">${subj.subsections.map(s=>subCard(subj,s,s.id===sub.id)).join('')}</div></details>`;
+ const nm=subj.hasSubsections?sub.name:subj.name;
+ const topics=`<details data-key="topics:${sub.id}" ${op('topics:'+sub.id)?'open':''} class="rounded-3xl bg-white border-2 border-pink-100 p-4 mb-4"><summary class="cursor-pointer flex flex-wrap items-center gap-2 font-extrabold text-slate-800">${chip(sub,subj,false)}<span>${esc(nm)} topics (${sub.topics.length})</span><span class="pill bg-pink-100 text-pink-700 tab" data-tot="sub:${sub.id}">${hm(secSub(sub))}</span></summary>
+  <form id="addTopicForm" class="flex gap-2 my-3"><input id="newTopicInput" class="inp" placeholder="Add a topic, e.g. Heart Failure" required><button class="btn btn-pink shrink-0">+ Add topic</button></form>
+  <div class="space-y-2">${sub.topics.map(t=>{const on=t.id===topic.id;return `<div class="p-3 rounded-2xl border-2 flex flex-wrap items-center justify-between gap-2 ${on?'bg-emerald-50 border-emerald-300':'bg-white border-pink-100'}"><div class="min-w-0"><div class="font-bold text-slate-800 truncate">${esc(t.name)}</div><div class="text-xs font-semibold text-slate-500">Studied <b class="text-pink-600 tab" data-tot="topic:${t.id}">${hm(t.seconds)}</b>${on?' · <span class="text-emerald-600">linked to timer</span>':''}</div></div><div class="flex gap-1.5"><button type="button" data-act="topic" data-id="${t.id}" class="btn ${on?'btn-mint':'btn-pink'} !py-1.5 text-xs">${on?'✓ In timer':'Study this'}</button><button type="button" data-act="log" data-id="${t.id}" class="btn btn-sun !py-1.5 text-xs">+ Log time</button>${sub.topics.length>1?`<button type="button" data-act="deltopic" data-id="${t.id}" class="btn btn-soft !py-1.5 text-xs" title="Delete topic">✕</button>`:''}</div></div>`;}).join('')}</div></details>`;
+ const ss=S.sessions.filter(x=>x.subId===sub.id).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);lastSessN=S.sessions.length;
+ const sess=`<details data-key="sess:${sub.id}" ${op('sess:'+sub.id)?'open':''} class="rounded-3xl bg-sky-50/50 border-2 border-sky-100 p-4"><summary class="cursor-pointer flex flex-wrap items-center gap-2 font-extrabold text-slate-800"><span>Saved sessions in ${esc(nm)} (${ss.length})</span><span class="pill bg-sky-100 text-sky-700">${hm(ss.reduce((a,x)=>a+x.seconds,0))}</span></summary>
+  ${ss.length?`<div class="space-y-2 mt-3">${ss.map(x=>{const t=sub.topics.find(y=>y.id===x.topicId);return `<div class="p-3 rounded-2xl bg-white border-2 border-sky-100 flex flex-wrap items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold text-sm text-slate-800 truncate">${esc(t?t.name:'Topic')}</div><div class="text-xs font-semibold text-slate-500">${esc(x.date)} · <b class="text-sky-700 tab" data-tot="sess:${x.id}">${hm(x.seconds)}</b>${x.manual?' · logged manually':''}${S.timer.isRunning&&x.id===S.timer.curSess?' · <span class="text-emerald-600">running now</span>':''}</div></div><div class="flex gap-1.5"><button type="button" data-act="sedit" data-id="${x.id}" class="btn btn-sky !py-1.5 text-xs">Edit</button><button type="button" data-act="sdel" data-id="${x.id}" class="btn btn-soft !py-1.5 text-xs">Delete</button></div></div>`;}).join('')}</div>`:'<p class="text-xs font-semibold text-slate-400 mt-3">No saved sessions yet. Press “Save &amp; log session” or “+ Log time” to add one.</p>'}</details>`;
+ $('detail').innerHTML=subs+topics+sess;}
+
+function donut(items,label){const tot=items.reduce((a,x)=>a+x.s,0);if(tot<=0)return '<div class="w-44 h-44 rounded-full border-8 border-dashed border-pink-200 flex items-center justify-center text-center text-xs font-bold text-slate-400 p-4">Start studying to fill the chart</div>';const r=70,c=2*Math.PI*r;let off=0;const seg=items.map(x=>{const d=x.s/tot*c;const o=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${x.color}" stroke-width="30" stroke-dasharray="${d} ${c-d}" stroke-dashoffset="${-off}" transform="rotate(-90 100 100)"/>`;off+=d;return o;}).join('');return `<svg viewBox="0 0 200 200" class="w-52 h-52">${seg}<circle cx="100" cy="100" r="50" fill="#fff"/><text x="100" y="98" text-anchor="middle" font-size="15" font-weight="800" fill="#1e293b">${hm(tot)}</text><text x="100" y="116" text-anchor="middle" font-size="10" font-weight="700" fill="#94a3b8">${esc(label)}</text></svg>`;}
+function rank(items){const tot=items.reduce((a,x)=>a+x.s,0);return items.length?items.map((x,i)=>`<div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-pink-50/60 border border-pink-100"><div class="flex items-center gap-2 min-w-0"><span class="w-3 h-3 rounded-full shrink-0" style="background:${x.color}"></span><span class="text-xs font-extrabold text-slate-700 truncate">${i+1}. ${esc(x.name)}</span></div><div class="text-xs font-extrabold text-slate-800 shrink-0 tab">${hm(x.s)} <span class="text-slate-400">(${Math.round(x.s/tot*100)}%)</span></div></div>`).join(''):'<div class="text-xs font-semibold text-slate-400 p-3">No hours recorded yet.</div>';}
+function stats(){const subjS=S.subjects.map(s=>({name:s.name,color:s.color,s:secSubj(s)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+ const subS=[];S.subjects.forEach(j=>j.subsections.forEach(x=>{const s=secSub(x);if(s>0)subS.push({name:j.hasSubsections?x.name+' ('+j.name+')':j.name,short:j.hasSubsections?x.name:j.name,color:x.color,s});}));subS.sort((a,b)=>b.s-a.s);
+ const tops=[];S.subjects.forEach(j=>j.subsections.forEach(x=>x.topics.forEach(t=>tops.push({name:t.name,s:t.seconds||0}))));tops.sort((a,b)=>b.s-a.s);
+ const days=Object.entries(S.dailyLogs).filter(e=>e[1].totalSeconds>0).sort((a,b)=>b[1].totalSeconds-a[1].totalSeconds);
+ return{subjS,subS,tops,days};}
+function renderAnalytics(){const {subjS,subS,tops,days}=stats();$('pie1').innerHTML=donut(subjS,'Total studied');$('rank1').innerHTML=rank(subjS);$('pie2').innerHTML=donut(subS,'Subsections');$('rank2').innerHTML=rank(subS);
+ const pk=days[0],pkTop=pk?Object.entries(pk[1].byTopic||{}).sort((a,b)=>b[1]-a[1])[0]:null;
+ const card=(c,ttl,v,sub)=>`<div class="card p-5 !border-${c}-100"><div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">${ttl}</div><div class="font-black text-lg text-slate-800 mt-1 truncate">${esc(v)}</div><div class="text-xs font-bold text-${c}-600 mt-0.5">${esc(sub)}</div></div>`;
+ $('stats').innerHTML=card('rose','Peak study day',pk?pk[0]:'No sessions yet',pk?hm(pk[1].totalSeconds)+(pkTop?' · '+pkTop[0]:''):'0h 00m')+card('amber','Top major / minor',subjS[0]?subjS[0].name:'—',subjS[0]?hm(subjS[0].s):'0h 00m')+card('emerald','Top subsection',subS[0]?subS[0].short:'—',subS[0]?hm(subS[0].s):'0h 00m')+card('sky','Top focus topic',tops[0]&&tops[0].s>0?tops[0].name:'—',tops[0]&&tops[0].s>0?hm(tops[0].s):'0h 00m');
+ const ds=Object.entries(S.dailyLogs).sort((a,b)=>b[0].localeCompare(a[0]));
+ $('daily').innerHTML=ds.length?ds.map(([d,l])=>{const t=Object.entries(l.bySubject||{}).sort((a,b)=>b[1]-a[1])[0];return `<div class="p-3 rounded-2xl bg-gradient-to-br from-pink-50 to-amber-50 border-2 border-pink-100"><div class="text-xs font-extrabold text-pink-600">${esc(d)}</div><div class="font-black text-slate-800 tab">${hm(l.totalSeconds)}</div><div class="text-[11px] font-semibold text-slate-500 truncate">${t?'Top: '+esc(t[0]):'Study session'}</div></div>`;}).join(''):'<div class="col-span-full text-xs font-semibold text-slate-400">No daily logs yet.</div>';}
+function view(v){S.ui.view=v;save();const a=v==='analytics';$('studyView').classList.toggle('hidden',a);$('anaView').classList.toggle('hidden',!a);$('navStudy').className='btn '+(a?'btn-soft':'btn-pink');$('navAna').className='btn '+(a?'btn-pink':'btn-soft');renderAll();}
+function renderAll(){renderTimer();renderTabs();renderDetail();refreshLive();if(S.ui.view==='analytics')renderAnalytics();}
+
+/* ---------- PDF & backup (via downloads capability) ---------- */
+async function getDl(){try{return window.claude?await window.claude.use('downloads'):null;}catch(e){return null;}}
+async function exportPDF(){bank();if(!window.jspdf){toast('PDF tool is still loading. Try again in a moment','rose');return;}
+ const d=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),W=d.internal.pageSize.getWidth();let y=60;const need=n=>{if(y+n>800){d.addPage();y=56;}};
+ d.setFillColor(244,63,94);d.rect(0,0,W,10,'F');d.setFont('helvetica','bold');d.setFontSize(22);d.setTextColor(219,39,119);d.text("Heba's Time - Study Achievement Report",40,y);
+ y+=20;d.setFont('helvetica','normal');d.setFontSize(10);d.setTextColor(100);d.text('Generated '+new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}),40,y);y+=22;
+ [['Grand total',grand(),[255,241,247]],['Majors',catTot('majors'),[255,244,214]],['Minors',catTot('minors'),[223,241,255]]].forEach((b,i)=>{d.setFillColor(...b[2]);d.roundedRect(40+i*172,y,160,56,10,10,'F');d.setFontSize(9);d.setTextColor(100);d.text(b[0].toUpperCase(),52+i*172,y+20);d.setFontSize(16);d.setFont('helvetica','bold');d.setTextColor(30,41,59);d.text(hm(b[1]),52+i*172,y+42);d.setFont('helvetica','normal');});
+ y+=84;d.setFont('helvetica','bold');d.setFontSize(13);d.setTextColor(51,65,85);d.text('Curriculum breakdown (highest to lowest)',40,y);y+=18;
+ const list=S.subjects.map(s=>({s,t:secSubj(s)})).sort((a,b)=>b.t-a.t),mx=Math.max(1,list[0]?list[0].t:1);
+ list.forEach(({s,t})=>{need(30);const hx=s.color.replace('#','');d.setFillColor(parseInt(hx.slice(0,2),16),parseInt(hx.slice(2,4),16),parseInt(hx.slice(4,6),16));d.roundedRect(40,y-9,Math.max(4,250*t/mx),10,4,4,'F');d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(30,41,59);d.text(s.name+' ('+s.category+')',300,y);d.text(hm(t),W-40,y,{align:'right'});y+=16;
+  s.subsections.filter(x=>secSub(x)>0).sort((a,b)=>secSub(b)-secSub(a)).forEach(x=>{need(14);d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(90,100,115);d.text('- '+x.name+': '+hm(secSub(x)),60,y);y+=13;});y+=6;});
+ const days=Object.entries(S.dailyLogs).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,14);
+ if(days.length){need(40);y+=6;d.setFont('helvetica','bold');d.setFontSize(13);d.setTextColor(51,65,85);d.text('Recent study days',40,y);y+=16;days.forEach(([k,l])=>{need(14);const t=Object.entries(l.bySubject||{}).sort((a,b)=>b[1]-a[1])[0];d.setFont('helvetica','normal');d.setFontSize(10);d.setTextColor(60,70,85);d.text(k+'   '+hm(l.totalSeconds)+(t?'   (top: '+t[0]+')':''),50,y);y+=14;});}
+ const dl=await getDl();if(!dl){toast('Saving files is not available in this view','rose');return;}
+ try{await dl.save({filename:'hebas-time-report-'+today()+'.pdf',data:d.output('blob')});toast('PDF report ready 📄','emerald');}catch(err){if(!err||err.code!=='declined')toast('Could not save the PDF','rose');}}
+async function exportJSON(){const dl=await getDl();if(!dl){toast('Saving files is not available in this view','rose');return;}try{await dl.save({filename:'hebas-time-backup-'+today()+'.json',data:JSON.stringify(S,null,2)});toast('Backup saved 💾','emerald');}catch(err){if(!err||err.code!=='declined')toast('Could not save the backup','rose');}}
+
+/* ---------- events ---------- */
+function reselect(){if(S.timer.isRunning)bank();}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
+ switch(a){
+ case 'nav':view(id);break;
+ case 'cat':{reselect();const j=S.subjects.find(s=>s.category===id);S.ui.subj=j.id;S.ui.sub=j.activeSubId;S.ui.topic='';save();renderAll();break;}
+ case 'subj':{reselect();const j=S.subjects.find(s=>s.id===id);S.ui.subj=j.id;S.ui.sub=j.activeSubId;S.ui.topic='';save();renderAll();break;}
+ case 'sub':{reselect();const {subj}=sel();subj.activeSubId=id;S.ui.sub=id;S.ui.topic='';save();renderAll();break;}
+ case 'topic':{reselect();S.ui.topic=id;save();renderAll();toast('Linked “'+sel().topic.name+'” to the timer 🎯','pink');break;}
+ case 'log':{const {sub}=sel(),t=sub.topics.find(x=>x.id===id);if(t){logTopic=id;$('logLabel').textContent='Topic: '+t.name;$('lH').value=0;$('lM').value=30;openM('mLog');}break;}
+ case 'submitlog':{const sc=Math.max(0,parseInt($('lH').value||'0',10))*3600+Math.max(0,parseInt($('lM').value||'0',10))*60;const {subj,sub}=sel(),t=sub.topics.find(x=>x.id===logTopic);if(sc>0&&t){credit(sc,{subj,sub,topic:t},true);save();renderAll();toast('Added '+hm(sc)+' ✅','emerald');}closeM('mLog');break;}
+ case 'deltopic':{const {sub}=sel();if(sub.topics.length>1){S.sessions.filter(x=>x.topicId===id).forEach(x=>deleteSession(x.id));sub.topics=sub.topics.filter(t=>t.id!==id);if(S.ui.topic===id)S.ui.topic=sub.topics[0].id;save();renderAll();toast('Topic removed','amber');}break;}
+ case 'sedit':{const se=S.sessions.find(x=>x.id===id);if(!se)break;const {sub}=findTopicOf(se);editId=id;$('eTopic').innerHTML=sub.topics.map(t=>`<option value="${esc(t.id)}" ${t.id===se.topicId?'selected':''}>${esc(t.name)}</option>`).join('');$('eDate').value=se.date;$('eH').value=Math.floor(se.seconds/3600);$('eM').value=Math.round(se.seconds%3600/60);openM('mEdit');break;}
+ case 'applyedit':{const sc=Math.max(0,parseInt($('eH').value||'0',10))*3600+Math.max(0,parseInt($('eM').value||'0',10))*60,dt=$('eDate').value;if(sc<=0){toast('Please enter at least 1 minute','rose');break;}if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)){toast('Please choose a date','rose');break;}editSession(editId,sc,dt,$('eTopic').value);save();closeM('mEdit');renderAll();toast('Session updated ✏️','emerald');break;}
+ case 'sdel':{const se=S.sessions.find(x=>x.id===id);if(!se)break;delId=id;const {topic}=findTopicOf(se);$('delLabel').textContent=(topic?topic.name:'Session')+' · '+se.date+' · '+hm(se.seconds);openM('mDel');break;}
+ case 'confirmdel':deleteSession(delId);save();closeM('mDel');renderAll();toast('Session deleted','amber');break;
+ case 'mode':setMode(id);break;
+ case 'preset':preset(parseInt(b.dataset.h,10),parseInt(b.dataset.m,10));break;
+ case 'cu':setCu(id);{const t=S.timer;const ref=id==='goal'?(t.goalSec||3600):elapsed();$('cH').value=Math.floor(ref/3600);$('cM').value=Math.floor(ref%3600/60);}break;
+ case 'close':closeM(id);break;
+ case 'start':start();break;case 'pause':pause(false);break;case 'save':saveLog();break;
+ case 'custom':openCustom();break;case 'applycustom':applyCustom();break;
+ case 'reset':openM('mReset');break;case 'confirmreset':doReset();break;
+ case 'pdf':exportPDF();break;case 'json':exportJSON();break;}});
+document.addEventListener('submit',e=>{const f=e.target.id;if(f!=='addTopicForm'&&f!=='addSubForm')return;e.preventDefault();reselect();
+ if(f==='addTopicForm'){const n=$('newTopicInput').value.trim();if(!n)return;const {sub}=sel(),t={id:uid(),name:n,seconds:0};sub.topics.push(t);S.ui.topic=t.id;save();renderAll();toast('Added topic “'+n+'” ✨','emerald');}
+ else{const n=$('newSubInput').value.trim();if(!n)return;const {subj}=sel(),id=uid(),tid=uid();subj.subsections.push({id,name:n,color:PAL[subj.subsections.length%PAL.length],topics:[{id:tid,name:'General '+n,seconds:0}]});subj.activeSubId=id;S.ui.sub=id;S.ui.topic=tid;save();renderAll();toast('Added subsection “'+n+'” ✨','pink');}});
+document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.key;if(k){S.ui.open[k]=e.target.open;save();}},true);
+$('imp').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const p=JSON.parse(ev.target.result);if(p&&Array.isArray(p.subjects)){localStorage.setItem(KEY,JSON.stringify(p));S=load();save();renderAll();toast('Backup restored 📂','emerald');}else toast('Invalid backup file','rose');}catch(err){toast('Could not read the backup file','rose');}};r.readAsText(f);e.target.value='';});
+document.addEventListener('visibilitychange',()=>{if(S.timer.isRunning&&!document.hidden)tick();});
+window.addEventListener('pagehide',()=>{if(S.timer.isRunning)bank();});
+
+$('quote').textContent=QUOTES[Math.floor(Math.random()*QUOTES.length)];
+S.ui.topic=S.ui.topic||'';view(S.ui.view==='analytics'?'analytics':'study');
+if(S.timer.isRunning&&S.timer.startEpochMs){goalDone=S.timer.goalSec>0&&elapsed()>=S.timer.goalSec;startLoop();tick();}
+})();
+</script>
+</body>
+</html>
